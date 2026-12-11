@@ -1,37 +1,38 @@
-# AmneziaWG for Windows with outbound adapter selection
+# AmneziaWG для Windows с выбором сетевого адаптера
 
-This unofficial fork of the [AmneziaWG Windows client](https://github.com/amnezia-vpn/amneziawg-windows-client) adds an outbound adapter setting per tunnel.
+Это неофициальная версия [AmneziaWG для Windows](https://github.com/amnezia-vpn/amneziawg-windows-client). В ней можно выбрать, через какое подключение AmneziaWG будет связываться со своим сервером: например, по Wi-Fi или через сетевой кабель.
 
-## Why this fork exists
+## Зачем это нужно
 
-When another VPN such as v2rayN owns the Windows default route, AmneziaWG can bind its UDP socket to that VPN's adapter even when Windows has a more specific route to the AmneziaWG server. This fork lets you explicitly select Wi-Fi, Ethernet, or a visible virtual adapter for the UDP connection to the server. Routes to networks inside the AmneziaWG tunnel are still controlled by `AllowedIPs`.
+Если одновременно работает v2rayN, AmneziaWG может подключаться к своему серверу через него. Из-за этого соединение иногда становится медленнее. Здесь можно выбрать Wi-Fi или Ethernet, чтобы AmneziaWG подключалась напрямую, пока v2rayN продолжает работать.
 
-**По-русски:** форк сделан, чтобы трафик AmneziaWG до сервера мог идти напрямую через выбранный адаптер, пока другой VPN, например v2rayN, продолжает работать.
+## Как настроить
 
-## How to use
+1. Добавьте свой конфиг в AmneziaWG.
+2. Выберите подключение в списке и нажмите **Изменить**.
+3. В поле **Outbound adapter** выберите **Беспроводная сеть** для Wi-Fi или **Ethernet** для кабеля.
+4. Нажмите **Сохранить** и включите подключение.
 
-1. Import a tunnel configuration.
-2. Open **Edit → Outbound adapter**, choose an adapter, and save.
-3. Activate the tunnel.
+![Поле Outbound adapter в окне изменения подключения](docs/outbound-adapter.png)
 
-**Automatic** keeps the upstream behavior. An explicit choice is saved by adapter GUID. If the selected adapter becomes unavailable, the tunnel waits for it instead of switching to another network. Hidden devices and filter drivers are omitted from the list.
+**Automatic** оставляет обычное поведение AmneziaWG. Если выбрать адаптер вручную и потом отключить его, AmneziaWG будет ждать, пока он снова станет доступен. На другое подключение она сама не переключится.
 
-## Build an MSI
+## Как собрать установщик
 
-On Windows, run these commands from the fork checkout:
+Откройте PowerShell в папке проекта и выполните:
 
 ```powershell
 .\build.bat
 .\installer\build.bat
 ```
 
-The first script builds the client and downloads its tools. If Windows `tar` cannot extract the Go ZIP, install 7-Zip in its default location and rerun the build. The second script builds the unsigned MSI packages in `installer\dist`. Use the `amd64` package for x64 Windows.
+Установщик появится в `installer\dist`. Для Windows x64 нужен файл с `amd64` в названии. Если сборка остановилась при распаковке `go.zip`, установите 7-Zip в папку по умолчанию и запустите сборку снова.
 
-The client uses a pinned revision of the [companion tunnel backend fork](https://github.com/Mifody-07/amneziawg-windows).
+При сборке клиент сам скачивает [библиотеку, которая применяет выбор адаптера](https://github.com/Mifody-07/amneziawg-windows). Отдельно устанавливать её не нужно.
 
-## Documentation
+## Документация для разработчиков
 
-In addition to this [`README.md`](README.md), the following documents are also available:
+Документы из оригинального проекта на английском:
 
 - [`adminregistry.md`](docs/adminregistry.md) &ndash; A list of registry keys settable by the system administrator for changing the behavior of the application.
 - [`attacksurface.md`](docs/attacksurface.md) &ndash; A discussion of the various components from a security perspective, so that future auditors of this code have a head start in assessing its security design.
@@ -40,9 +41,9 @@ In addition to this [`README.md`](README.md), the following documents are also a
 - [`netquirk.md`](docs/netquirk.md) &ndash; A description of various networking quirks and "kill-switch" semantics.
 - [`userregistry.md`](docs/userregistry.md) &ndash; A list of registry keys settable by the user for changing the behavior of the application.
 
-## License
+## Лицензия
 
-This repository is MIT-licensed.
+Лицензия MIT:
 
 ```text
 Copyright (C) 2018-2022 WireGuard LLC. All Rights Reserved.
