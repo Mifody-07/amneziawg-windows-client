@@ -7,22 +7,27 @@ package ui
 
 import (
 	"net"
+	"slices"
 	"strings"
 
 	"github.com/lxn/walk"
 	"github.com/lxn/win"
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 
 	"github.com/amnezia-vpn/amneziawg-windows-client/l18n"
 	"github.com/amnezia-vpn/amneziawg-windows-client/manager"
 	"github.com/amnezia-vpn/amneziawg-windows-client/ui/syntax"
 	"github.com/amnezia-vpn/amneziawg-windows/v3/conf"
+	"github.com/amnezia-vpn/amneziawg-windows/v3/tunnel/winipcfg"
 )
 
 type EditDialog struct {
 	*walk.Dialog
 	nameEdit                        *walk.LineEdit
 	pubkeyEdit                      *walk.LineEdit
+	outboundAdapterEdit             *walk.ComboBox
+	outboundAdapterGUIDs            []windows.GUID
 	syntaxEdit                      *syntax.SyntaxEdit
 	blockUntunneledTrafficCB        *walk.CheckBox
 	saveButton                      *walk.PushButton
@@ -113,16 +118,33 @@ func newEditDialog(owner walk.Form, tunnel *manager.Tunnel) (*EditDialog, error)
 	dlg.pubkeyEdit.SetText(l18n.Sprintf("(unknown)"))
 	dlg.pubkeyEdit.Accessibility().SetRole(walk.AccRoleStatictext)
 
+	adapterLabel, err := walk.NewTextLabel(dlg)
+	if err != nil {
+		return nil, err
+	}
+	layout.SetRange(adapterLabel, walk.Rectangle{0, 2, 1, 1})
+	adapterLabel.SetTextAlignment(walk.AlignHFarVCenter)
+	adapterLabel.SetText(l18n.Sprintf("Outbound adapter:"))
+
+	if dlg.outboundAdapterEdit, err = walk.NewComboBox(dlg); err != nil {
+		return nil, err
+	}
+	layout.SetRange(dlg.outboundAdapterEdit, walk.Rectangle{1, 2, 1, 1})
+	dlg.outboundAdapterEdit.SetToolTipText(l18n.Sprintf("Network adapter used for UDP packets to the tunnel endpoints."))
+	if err := dlg.loadOutboundAdapters(); err != nil {
+		return nil, err
+	}
+
 	if dlg.syntaxEdit, err = syntax.NewSyntaxEdit(dlg); err != nil {
 		return nil, err
 	}
-	layout.SetRange(dlg.syntaxEdit, walk.Rectangle{0, 2, 2, 1})
+	layout.SetRange(dlg.syntaxEdit, walk.Rectangle{0, 3, 2, 1})
 
 	buttonsContainer, err := walk.NewComposite(dlg)
 	if err != nil {
 		return nil, err
 	}
-	layout.SetRange(buttonsContainer, walk.Rectangle{0, 3, 2, 1})
+	layout.SetRange(buttonsContainer, walk.Rectangle{0, 4, 2, 1})
 	buttonsContainer.SetLayout(walk.NewHBoxLayout())
 	buttonsContainer.Layout().SetMargins(walk.Margins{})
 
@@ -155,7 +177,9 @@ func newEditDialog(owner walk.Form, tunnel *manager.Tunnel) (*EditDialog, error)
 	dlg.syntaxEdit.TextChanged().Attach(dlg.onSyntaxEditTextChanged)
 	dlg.syntaxEdit.PrivateKeyChanged().Attach(dlg.onSyntaxEditPrivateKeyChanged)
 	dlg.syntaxEdit.BlockUntunneledTrafficStateChanged().Attach(dlg.onBlockUntunneledTrafficStateChanged)
-	dlg.syntaxEdit.SetText(dlg.config.ToWgQuick())
+	editorConfig := dlg.config
+	editorConfig.Interface.OutboundAdapter = windows.GUID{}
+	dlg.syntaxEdit.SetText(editorConfig.ToWgQuick())
 
 	// Insert a dummy label immediately preceding syntaxEdit to have screen readers read it.
 	// Otherwise they fallback to "RichEdit Control".
@@ -180,6 +204,89 @@ func newEditDialog(owner walk.Form, tunnel *manager.Tunnel) (*EditDialog, error)
 	disposables.Spare()
 
 	return dlg, nil
+}
+
+func (dlg *EditDialog) loadOutboundAdapters() error {
+	ipAdapters, err := winipcfg.GetAdaptersAddresses(windows.AF_UNSPEC, winipcfg.GAAFlagSkipAll)
+	if err != nil {
+		return err
+	}
+	ipInterfaces := make(map[winipcfg.LUID]struct{}, len(ipAdapters))
+	for _, adapter := range ipAdapters {
+		ipInterfaces[adapter.LUID] = struct{}{}
+	}
+	hiddenAdapters, err := hiddenNetworkAdapters()
+	if err != nil {
+		return err
+	}
+	adapters, err := winipcfg.GetIfTable2Ex(winipcfg.MibIfEntryNormal)
+	if err != nil {
+		return err
+	}
+	slices.SortFunc(adapters, func(a, b winipcfg.MibIfRow2) int {
+		return strings.Compare(a.Alias(), b.Alias())
+	})
+	labels := []string{l18n.Sprintf("Automatic")}
+	dlg.outboundAdapterGUIDs = []windows.GUID{{}}
+	selectedGUID := dlg.config.Interface.OutboundAdapter
+	selectedIndex := 0
+	for _, adapter := range adapters {
+		name := adapter.Alias()
+		flags := adapter.InterfaceAndOperStatusFlags
+		_, hasIP := ipInterfaces[adapter.InterfaceLUID]
+		if !hasIP || hiddenAdapters[adapter.InterfaceGUID] || flags&winipcfg.IAOSFFilterInterface != 0 ||
+			adapter.Type == winipcfg.IfTypeSoftwareLoopback || adapter.InterfaceGUID == (windows.GUID{}) ||
+			name == "" || strings.EqualFold(name, dlg.config.Name) {
+			continue
+		}
+		if adapter.InterfaceGUID == selectedGUID {
+			selectedIndex = len(labels)
+		}
+		if adapter.OperStatus != winipcfg.IfOperStatusUp {
+			name = l18n.Sprintf("%s (unavailable)", name)
+		}
+		labels = append(labels, name)
+		dlg.outboundAdapterGUIDs = append(dlg.outboundAdapterGUIDs, adapter.InterfaceGUID)
+	}
+	if selectedGUID != (windows.GUID{}) && selectedIndex == 0 {
+		selectedIndex = len(labels)
+		labels = append(labels, l18n.Sprintf("%s (unavailable)", selectedGUID.String()))
+		dlg.outboundAdapterGUIDs = append(dlg.outboundAdapterGUIDs, selectedGUID)
+	}
+	if err := dlg.outboundAdapterEdit.SetModel(labels); err != nil {
+		return err
+	}
+	return dlg.outboundAdapterEdit.SetCurrentIndex(selectedIndex)
+}
+
+func hiddenNetworkAdapters() (map[windows.GUID]bool, error) {
+	const networkAdapterClass = `SYSTEM\CurrentControlSet\Control\Class\{4D36E972-E325-11CE-BFC1-08002BE10318}`
+	const ncfHidden = 0x8 // NCF_HIDDEN marks components excluded from the Windows network adapter UI.
+	class, err := registry.OpenKey(registry.LOCAL_MACHINE, networkAdapterClass, registry.ENUMERATE_SUB_KEYS)
+	if err != nil {
+		return nil, err
+	}
+	defer class.Close()
+	names, err := class.ReadSubKeyNames(-1)
+	if err != nil {
+		return nil, err
+	}
+	hidden := make(map[windows.GUID]bool)
+	for _, name := range names {
+		adapter, err := registry.OpenKey(class, name, registry.QUERY_VALUE)
+		if err != nil {
+			continue
+		}
+		flags, _, _ := adapter.GetIntegerValue("Characteristics")
+		id, _, _ := adapter.GetStringValue("NetCfgInstanceId")
+		adapter.Close()
+		if flags&ncfHidden != 0 {
+			if guid, err := windows.GUIDFromString(id); err == nil {
+				hidden[guid] = true
+			}
+		}
+	}
+	return hidden, nil
 }
 
 func equalIPCidrs(a, b conf.IPCidr) bool {
@@ -349,6 +456,9 @@ func (dlg *EditDialog) onSaveButtonClicked() {
 		return
 	}
 
+	if index := dlg.outboundAdapterEdit.CurrentIndex(); index >= 0 {
+		cfg.Interface.OutboundAdapter = dlg.outboundAdapterGUIDs[index]
+	}
 	dlg.config = *cfg
 	dlg.Accept()
 }

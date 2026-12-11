@@ -61,7 +61,11 @@ if exist .deps\prepared goto :render
 	echo [+] Verifying %1
 	for /f %%a in ('CertUtil -hashfile %1 SHA256 ^| findstr /r "^[0-9a-f]*$"') do if not "%%a"=="%~3" exit /b 1
 	echo [+] Extracting %1
-	tar -xf %1 %~4 || exit /b 1
+	if /i "%~1"=="go.zip" (
+		tar -xf "%~1" || "%ProgramFiles%\7-Zip\7z.exe" x -y "%~1" || exit /b 1
+	) else (
+		tar -xf %1 %~4 || exit /b 1
+	)
 	echo [+] Cleaning up %1
 	del %1 || exit /b 1
 	goto :eof

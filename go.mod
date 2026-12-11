@@ -24,3 +24,5 @@ replace (
 	github.com/lxn/walk => golang.zx2c4.com/wireguard/windows v0.0.0-20210121140954-e7fc19d483bd
 	github.com/lxn/win => golang.zx2c4.com/wireguard/windows v0.0.0-20210224134948-620c54ef6199
 )
+
+replace github.com/amnezia-vpn/amneziawg-windows/v3 => github.com/Mifody-07/amneziawg-windows/v3 v3.1.20260815-0.20261211134955-f73cbc200a4d

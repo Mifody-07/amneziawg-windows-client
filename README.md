@@ -1,13 +1,33 @@
-# [AmneziaWG](https://amnezia.org/) for Windows
+# AmneziaWG for Windows with outbound adapter selection
 
-This is a fully-featured AmneziaWG client for Windows that uses [Wintun](https://www.wintun.net/). It is the only official and recommended way of using AmneziaWG on Windows.
+This unofficial fork of the [AmneziaWG Windows client](https://github.com/amnezia-vpn/amneziawg-windows-client) adds an outbound adapter setting per tunnel.
 
-## Download &amp; Install
+## Why this fork exists
 
-If you've come here looking to simply run WireGuard for Windows, [the main download page has links](https://www.wireguard.com/install/). There you will find two things:
+When another VPN such as v2rayN owns the Windows default route, AmneziaWG can bind its UDP socket to that VPN's adapter even when Windows has a more specific route to the AmneziaWG server. This fork lets you explicitly select Wi-Fi, Ethernet, or a visible virtual adapter for the UDP connection to the server. Routes to networks inside the AmneziaWG tunnel are still controlled by `AllowedIPs`.
 
-- [The WireGuard Installer](https://download.wireguard.com/windows-client/wireguard-installer.exe) &ndash; This selects the most recent version for your architecture, downloads it, checks signatures and hashes, and installs it.
-- [Standalone MSIs](https://download.wireguard.com/windows-client/) &ndash; These are for system admins who wish to deploy the MSIs directly. For most end users, the ordinary installer takes care of downloading these automatically.
+**По-русски:** форк сделан, чтобы трафик AmneziaWG до сервера мог идти напрямую через выбранный адаптер, пока другой VPN, например v2rayN, продолжает работать.
+
+## How to use
+
+1. Import a tunnel configuration.
+2. Open **Edit → Outbound adapter**, choose an adapter, and save.
+3. Activate the tunnel.
+
+**Automatic** keeps the upstream behavior. An explicit choice is saved by adapter GUID. If the selected adapter becomes unavailable, the tunnel waits for it instead of switching to another network. Hidden devices and filter drivers are omitted from the list.
+
+## Build an MSI
+
+On Windows, run these commands from the fork checkout:
+
+```powershell
+.\build.bat
+.\installer\build.bat
+```
+
+The first script builds the client and downloads its tools. If Windows `tar` cannot extract the Go ZIP, install 7-Zip in its default location and rerun the build. The second script builds the unsigned MSI packages in `installer\dist`. Use the `amd64` package for x64 Windows.
+
+The client uses a pinned revision of the [companion tunnel backend fork](https://github.com/Mifody-07/amneziawg-windows).
 
 ## Documentation
 
